@@ -1,0 +1,203 @@
+================================================================================
+COMBINED EXPERIMENT SUMMARY: TRANSFORMER NOTEBOOKS
+Generated from repository notebooks (saved outputs + code as executed).
+================================================================================
+
+--------------------------------------------------------------------------------
+1) transformer-baseline-data.ipynb
+   Title / intent: "Old MRL data: Transformer (baseline-aligned)"
+--------------------------------------------------------------------------------
+
+1.1 Purpose
+- Train/evaluate a hybrid EfficientNet-B0 -> spatial tokens -> Transformer
+  encoder -> classification head on the old MRL dataset, with settings
+  aligned to the Shield baseline 
+- No EfficientNet-only ablation in this notebook (explicitly stated in markdown).
+
+1.2 Alignment flag (baseline Shield parity)
+- ALIGN_WITH_BASELINE_SHIELD = True  implies:
+  - IMG_SIZE = (224, 224)
+  - ENABLE_DATA_AUGMENTATION = False
+  - USE_CLASS_WEIGHTS = False
+  - VALIDATION_SPLIT = 0.1 (when using Keras split from a flat folder)
+  - LABEL_SMOOTHING_STAGE1 = 0.0, LABEL_SMOOTHING_STAGE2 = 0.0
+- If data already has train/val/test subfolders, those splits are used as-is.
+
+1.3 Hyperparameters (when ALIGN_WITH_BASELINE_SHIELD = True)
+- SEED = 42; tf.keras.utils.set_random_seed(42)
+- ENABLE_XLA = False; ENABLE_MIXED_PRECISION = False
+- BATCH_SIZE = 16
+- PROJECTION_DIM = 192; NUM_HEADS = 6; TRANSFORMER_LAYERS = 4; MLP_DIM = 384
+- DROPOUT_RATE = 0.2
+- EPOCHS_STAGE_1 = 15; EPOCHS_STAGE_2 = 10
+- LR_STAGE_1 = 3e-4; LR_STAGE_2 = 1e-4; WEIGHT_DECAY = 1e-4
+- Optimizer: Stage 1 AdamW with weight decay; loss BinaryCrossentropy with
+  label smoothing per stage; metrics: accuracy, AUC.
+
+1.4 Data source and layout (this run)
+- Google Drive zip: DRIVE_FILE_ID = 1kmfHqfFT1sqOABy9QIx9NnwsJklmLYDY
+  (old_data.zip); extracted when local data not found.
+- Runtime printout: DATA_DIR = /kaggle/working/data (Kaggle).
+- Detected pre-split: train / val / test.
+- Counts (stdout):
+  - Found 50937 files (train), 16980 (val), 16981 (test), 2 classes.
+  - Class names: ['awake', 'sleepy']
+  - Train batches: 3184; Val batches: 1062; Test batches: 1062
+- USE_CLASS_WEIGHTS=False (printed).
+
+1.5 Model architecture (summary)
+- Input 224x224x3 -> Identity "no_aug" (no augmentation in aligned mode).
+- EfficientNetB0 backbone (ImageNet weights), output 7x7x1280 -> reshape to
+  49x1280 tokens -> linear projection to PROJECTION_DIM (192).
+- 4 transformer blocks (LayerNorm, MultiHeadAttention, residual, MLP GELU,
+  dropout, residual).
+- GlobalAveragePooling1D over tokens -> Dropout -> Dense(256) -> Dropout ->
+  Dense(1) sigmoid for binary classification.
+- Model summary: Total params ~5,533,668; Trainable ~1,484,097;
+  Non-trainable ~4,049,571.
+
+1.6 Training procedure (this run's outputs)
+- Stage 1 skipped: stdout "Checkpoint exists (old_data_transformer_best.keras)
+  -- skipping Stage 1." (prior checkpoint reused).
+- Stage 2 fine-tuning ran 10 epochs max; EarlyStopping restored best weights
+  from epoch 4 (epoch 9 triggered early stopping).
+- Checkpoint file: old_data_transformer_best.keras
+- Per-epoch artifacts: old_data_transformer_stage_artifacts/ (stage2_finetuned.keras).
+
+1.6.1 Stage 2 epoch log (condensed)
+- Epoch 1: val_auc improved -inf -> 0.99846; train acc 0.9574 auc 0.9874 loss 0.1190;
+  val acc 0.9865 val auc 0.9985 val loss 0.0398; lr 1e-4
+- Epoch 2: val_auc 0.99846 -> 0.99877; val acc 0.9900 val auc 0.9988 val loss 0.0314
+- Epoch 3: val_auc ~0.99877; val acc 0.9898 val auc 0.9988 val loss 0.0289
+- Epoch 4: val_auc 0.99877 -> 0.99885 (best); val acc 0.9900 val auc 0.9989
+  val loss 0.0306
+- Epochs 5-9: val_auc did not beat 0.99885; ReduceLROnPlateau reduced LR;
+  early stop at epoch 9, restore epoch 4.
+
+1.7 Threshold tuning (validation)
+- Grid search thresholds in [0.30, 0.71] step 0.01 on val predictions.
+- Results (stdout):
+  - Best threshold on val: 0.44
+  - Val accuracy at best threshold: 0.9903
+
+1.8 Test-set evaluation (with tuned threshold)
+- Test Accuracy: 0.9905 (99.05%)
+- Precision: 0.9929 | Recall: 0.9878 | F1: 0.9904
+- Confusion counts: TN=8532, FP=59, FN=102, TP=8288
+- Message: "Target met: accuracy >= 94%"
+- Confusion-matrix figure rendered in notebook.
+
+1.9 Environment (metadata / prints)
+- Kaggle: accelerator nvidiaTeslaT4, GPU enabled.
+- TensorFlow 2.19.0; 2x PhysicalDevice GPU.
+
+1.10 Other notes
+- History plotting cell stitches Stage1+Stage2 curves if histories exist.
+- StageEpochSaver callback writes JSON histories + model each epoch.
+
+
+--------------------------------------------------------------------------------
+2) transformer-exp-new-data.ipynb
+   Title / intent: "Drowsiness Detection: Transformer vs EfficientNet"
+--------------------------------------------------------------------------------
+
+2.1 Purpose
+- Fair / baseline-aligned input side when ALIGN_WITH_BASELINE_SHIELD = True:
+  224x224, no random augmentation, no class weights, validation_split=0.1 with
+  half of Keras hold-out -> val, half -> test.
+- Main model: EfficientNet-B0 -> tokens -> transformer -> shared head.
+- Ablation: EfficientNet-B0 -> same head without transformer; compare on test;
+  delta accuracy printed.
+
+2.2 Hyperparameters / config (ALIGN_WITH_BASELINE_SHIELD = True)
+- IMG_SIZE = (224, 224); ENABLE_DATA_AUGMENTATION = False; USE_CLASS_WEIGHTS = False
+- VALIDATION_SPLIT = 0.1; LABEL_SMOOTHING_STAGE1 = 0.0; LABEL_SMOOTHING_STAGE2 = 0.0
+- DEFAULT_DATA_DIR_NAME = "drowisness_detection_new_data" (spelling as in notebook)
+- BATCH_SIZE = 16; SEED = 42
+- PROJECTION_DIM = 192; NUM_HEADS = 6; TRANSFORMER_LAYERS = 4; MLP_DIM = 384
+- DROPOUT_RATE = 0.2
+- EPOCHS_STAGE_1 = 15; EPOCHS_STAGE_2 = 10
+- LR_STAGE_1 = 3e-4; LR_STAGE_2 = 1e-4; WEIGHT_DECAY = 1e-4
+- Model save paths:
+  - Transformer: drowsiness_transformer_best.keras
+  - Ablation: drowsiness_efficientnet_ablation_best.keras
+- Artifact dirs: transformer_stage_artifacts/, efficientnet_ablation_stage_artifacts/
+
+2.3 Data (this run)
+- Downloaded ~3.02 GB zip from Drive id 1Ky8V_G2Q2bvS2oGPvKl2ilRTivILXnSO to
+  /content/dataset.zip; extracted.
+- DATA_DIR: /content/drowisness_detection_new_data
+- Flat folder with Keras split:
+  - Total 66521 images / 2 classes; training 59869; validation subset 6652
+  - Classes: ['drowsy', 'notdrowsy']
+  - Train batches: 3742; Val batches: 208; Test batches: 208
+
+2.4 Runtime / options
+- TensorFlow 2.19.0; 2x Tesla T4 GPUs (Colab-style paths in outputs).
+- ENABLE_DETERMINISM = False; ENABLE_XLA = False; ENABLE_MIXED_PRECISION = False
+
+2.5 Training (high level from embedded logs)
+- Stage 1: 15 epochs, ModelCheckpoint to drowsiness_transformer_best.keras,
+  ReduceLROnPlateau and EarlyStopping on val_auc; strong val metrics from
+  early epochs (see notebook stdout for full per-epoch lines).
+- Stage 2: Saved to transformer_stage_artifacts/stage2_finetuned.keras.
+- Ablation: separate EfficientNet-only training; may skip Stage 2 if ablation
+  best checkpoint already exists.
+
+2.6 Evaluation -- threshold + side-by-side test metrics
+- best_threshold_for_model scans thresholds 0.30..0.71 step 0.01.
+- Printed: "Transformer -- threshold=0.55; val-acc=51.38%"
+  NOTE: This val-acc line is inconsistent with ~99% test metrics in the same
+  run; treat threshold search / val pairing with caution or re-run that cell;
+  use dict metrics and model.evaluate below as primary numbers.
+
+- Transformer test (eval_checkpoint with tuned transformer threshold):
+  - acc = 0.9903846153846154
+  - precision = 0.9946272666152142
+  - recall = 0.984053156139641
+  - f1 = 0.9893119522413633
+  - TN=1815, FP=8, FN=24, TP=1481
+
+- EfficientNet ablation test:
+  - acc = 0.9537259615384616
+  - precision = 0.998515218997784
+  - recall = 0.8984635938483737
+  - f1 = 0.9458509092126021
+  - TN=1829, FP=2, FN=152, TP=1345
+
+- Delta accuracy (Transformer - EfficientNet): 0.0367
+
+- Follow-up: "Transformer @thresh -- acc=0.9904 precision=0.9946 recall=0.9839 F1=0.9892"
+
+2.7 Keras evaluate on test_ds (compiled metrics; default 0.5 threshold behavior)
+- From evaluate step: accuracy ~0.9921, auc ~0.9998, loss ~0.0229
+- Printed:
+  - Test Accuracy: 99.13%
+  - Test AUC: 0.9997
+  - Test Loss: 0.0235
+
+2.8 Figures / UX
+- Confusion matrix plot titled "Transformer confusion matrix".
+- Webcam demo instructions: load MODEL_SAVE_PATH, optional threshold, run_transformer_demo().
+
+2.9 Ablation interpretation
+- Transformer gains ~+3.67 percentage points accuracy vs EfficientNet-only
+  (delta acc 0.0367) on this dataset under the same pipeline.
+- Ablation: higher precision, lower recall on positive class vs transformer
+  in this run (fewer FP, more FN).
+
+
+--------------------------------------------------------------------------------
+3) CROSS-NOTEBOOK COMPARISON (brief)
+--------------------------------------------------------------------------------
+- Data: Baseline = old MRL presplit awake/sleepy; Exp = new dataset drowsy/notdrowsy
+  with Keras 90/10 then val/test halving.
+- Architecture hyperparams match when baseline-aligned (224, batch 16, 4 layers,
+  6 heads, 192 dim, etc.).
+- Ablation: only in transformer-exp-new-data.ipynb.
+- Reported test accuracy: ~99.05% (old data, threshold-tuned) vs ~99.04-99.13%
+  on new data depending on metric line (thresholded dict vs keras evaluate).
+
+
+END OF SUMMARY
+================================================================================
